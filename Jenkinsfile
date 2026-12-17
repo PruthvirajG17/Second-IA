@@ -1,4 +1,3 @@
-
 pipeline {
     agent any
 
@@ -10,11 +9,13 @@ pipeline {
     environment {
         DOCKER_BIN = 'C:\\Program Files\\Docker\\Docker\\resources\\bin'
         DOCKER_IMAGE = 'pruthvirajg17/second-ia'
+        DOCKER_CREDS = credentials('dockerhub-creds')
         SONAR_PROJECT_KEY = 'Second-IA'
         SONAR_PROJECT_NAME = 'Second-IA'
     }
 
     stages {
+
         stage('Checkout') {
             steps {
                 checkout scm
@@ -37,7 +38,7 @@ pipeline {
 
         stage('SonarQube Analysis') {
             steps {
-                withSonarQubeEnv('SonarQube-Local') {
+                withSonarQubeEnv('SonarQube') {
                     bat '''
                         mvn -B sonar:sonar ^
                         -Dsonar.projectKey=%SONAR_PROJECT_KEY% ^
@@ -49,14 +50,8 @@ pipeline {
 
         stage('Quality Gate') {
             steps {
-                timeout(time: 10, unit: 'MINUTES') {
-                    script {
-                        def qg = waitForQualityGate(
-                            abortPipeline: true
-                        )
-
-                        echo "Quality Gate Status: ${qg.status}"
-                    }
+                timeout(time: 5, unit: 'MINUTES') {
+                    waitForQualityGate abortPipeline: true
                 }
             }
         }
@@ -73,23 +68,13 @@ pipeline {
 
         stage('Docker Hub Push') {
             steps {
-                withCredentials([
-                    usernamePassword(
-                        credentialsId: 'dockerhub-creds',
-                        usernameVariable: 'DOCKER_USER',
-                        passwordVariable: 'DOCKER_PASS'
-                    )
-                ]) {
-                    bat '''
-                        echo %DOCKER_PASS% | "%DOCKER_BIN%\\docker.exe" login -u %DOCKER_USER% --password-stdin
-                        if errorlevel 1 exit /b 1
+                bat '''
+                    <nul set /p="%DOCKER_CREDS_PSW%" | "%DOCKER_BIN%\\docker.exe" login -u "%DOCKER_CREDS_USR%" --password-stdin
+                '''
 
-                        "%DOCKER_BIN%\\docker.exe" push %DOCKER_IMAGE%:%BUILD_NUMBER%
-                        if errorlevel 1 exit /b 1
+                bat '"%DOCKER_BIN%\\docker.exe" push %DOCKER_IMAGE%:%BUILD_NUMBER%'
 
-                        "%DOCKER_BIN%\\docker.exe" push %DOCKER_IMAGE%:latest
-                    '''
-                }
+                bat '"%DOCKER_BIN%\\docker.exe" push %DOCKER_IMAGE%:latest'
             }
         }
     }
@@ -103,7 +88,7 @@ pipeline {
         }
 
         success {
-            echo 'Build, SonarQube and Docker deployment completed successfully!'
+            echo 'Pipeline completed successfully!'
         }
 
         failure {
