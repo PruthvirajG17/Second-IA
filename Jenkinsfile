@@ -1,3 +1,4 @@
+
 pipeline {
     agent any
 
@@ -7,9 +8,8 @@ pipeline {
     }
 
     environment {
-        DOCKER_BIN = 'C:\\Users\\Student-A\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin'
-        DOCKER_IMAGE = 'sakshisunil1/second-ia'
-        DOCKER_CREDS = credentials('dockerhub-creds')
+        DOCKER_BIN = 'C:\\Program Files\\Docker\\Docker\\resources\\bin'
+        DOCKER_IMAGE = 'pruthvirajg17/second-ia'
         SONAR_PROJECT_KEY = 'Second-IA'
         SONAR_PROJECT_NAME = 'Second-IA'
     }
@@ -31,32 +31,64 @@ pipeline {
 
         stage('Maven Clean & Build') {
             steps {
-                bat 'mvn clean package'
+                bat 'mvn -B clean package'
             }
         }
 
         stage('SonarQube Analysis') {
             steps {
                 withSonarQubeEnv('SonarQube-Local') {
-                    bat 'mvn org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.projectKey=%SONAR_PROJECT_KEY% -Dsonar.projectName=%SONAR_PROJECT_NAME%'
+                    bat '''
+                        mvn -B sonar:sonar ^
+                        -Dsonar.projectKey=%SONAR_PROJECT_KEY% ^
+                        -Dsonar.projectName=%SONAR_PROJECT_NAME%
+                    '''
+                }
+            }
+        }
+
+        stage('Quality Gate') {
+            steps {
+                timeout(time: 10, unit: 'MINUTES') {
+                    script {
+                        def qg = waitForQualityGate(
+                            abortPipeline: true
+                        )
+
+                        echo "Quality Gate Status: ${qg.status}"
+                    }
                 }
             }
         }
 
         stage('Docker Build') {
             steps {
-                withEnv(["PATH+DOCKER=${env.DOCKER_BIN}"]) {
-                    bat '"%DOCKER_BIN%\\docker.exe" build -t %DOCKER_IMAGE%:%BUILD_NUMBER% -t %DOCKER_IMAGE%:latest .'
-                }
+                bat '''
+                    "%DOCKER_BIN%\\docker.exe" build ^
+                    -t %DOCKER_IMAGE%:%BUILD_NUMBER% ^
+                    -t %DOCKER_IMAGE%:latest .
+                '''
             }
         }
 
         stage('Docker Hub Push') {
             steps {
-                withEnv(["PATH+DOCKER=${env.DOCKER_BIN}"]) {
-                    bat '<nul set /p="%DOCKER_CREDS_PSW%"| "%DOCKER_BIN%\\docker.exe" login -u %DOCKER_CREDS_USR% --password-stdin'
-                    bat '"%DOCKER_BIN%\\docker.exe" push %DOCKER_IMAGE%:%BUILD_NUMBER%'
-                    bat '"%DOCKER_BIN%\\docker.exe" push %DOCKER_IMAGE%:latest'
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'dockerhub-creds',
+                        usernameVariable: 'DOCKER_USER',
+                        passwordVariable: 'DOCKER_PASS'
+                    )
+                ]) {
+                    bat '''
+                        echo %DOCKER_PASS% | "%DOCKER_BIN%\\docker.exe" login -u %DOCKER_USER% --password-stdin
+                        if errorlevel 1 exit /b 1
+
+                        "%DOCKER_BIN%\\docker.exe" push %DOCKER_IMAGE%:%BUILD_NUMBER%
+                        if errorlevel 1 exit /b 1
+
+                        "%DOCKER_BIN%\\docker.exe" push %DOCKER_IMAGE%:latest
+                    '''
                 }
             }
         }
@@ -64,7 +96,18 @@ pipeline {
 
     post {
         always {
-            bat '"%DOCKER_BIN%\\docker.exe" logout || exit /b 0'
+            bat '''
+                "%DOCKER_BIN%\\docker.exe" logout || exit /b 0
+            '''
+            echo 'Pipeline execution finished.'
+        }
+
+        success {
+            echo 'Build, SonarQube and Docker deployment completed successfully!'
+        }
+
+        failure {
+            echo 'Pipeline failed. Check the console output.'
         }
     }
 }
