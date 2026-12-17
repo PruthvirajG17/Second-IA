@@ -35,8 +35,8 @@ pipeline {
                 withSonarQubeEnv('SonarQube') {
                     bat '''
                         mvn -B sonar:sonar ^
-                        -Dsonar.projectKey=second-ia ^
-                        -Dsonar.projectName=second-ia
+                        -Dsonar.projectKey=Second-IA ^
+                        -Dsonar.projectName=Second-IA
                     '''
                 }
             }
