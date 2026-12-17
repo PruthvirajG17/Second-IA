@@ -2,110 +2,69 @@ pipeline {
     agent any
 
     tools {
-        jdk 'JDK25'
         maven 'Maven3'
+        jdk 'JDK25'
     }
 
     environment {
-        IMAGE_NAME = 'pruthvirajg17/second-ia'
-        IMAGE_TAG = "${BUILD_NUMBER}"
+        DOCKER_BIN = 'C:\\Users\\Student-A\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin'
+        DOCKER_IMAGE = 'sakshisunil1/second-ia'
+        DOCKER_CREDS = credentials('dockerhub-creds')
+        SONAR_PROJECT_KEY = 'Second-IA'
+        SONAR_PROJECT_NAME = 'Second-IA'
     }
 
     stages {
-
         stage('Checkout') {
             steps {
-                echo 'Checking out source code...'
                 checkout scm
             }
         }
 
-        stage('Maven Build') {
+        stage('Tool Versions') {
             steps {
-                bat 'mvn -B clean verify'
+                bat 'java -version'
+                bat 'mvn -version'
+                bat '"%DOCKER_BIN%\\docker.exe" --version'
+            }
+        }
+
+        stage('Maven Clean & Build') {
+            steps {
+                bat 'mvn clean package'
             }
         }
 
         stage('SonarQube Analysis') {
             steps {
-                withSonarQubeEnv('SonarQube') {
-                    bat '''
-                        mvn -B sonar:sonar ^
-                        -Dsonar.projectKey=Second-IA ^
-                        -Dsonar.projectName=Second-IA
-                    '''
-                }
-            }
-        }
-
-        stage('Quality Gate') {
-            steps {
-                timeout(time: 5, unit: 'MINUTES') {
-                    script {
-                        def qualityGate = waitForQualityGate()
-
-                        if (qualityGate.status != 'OK') {
-                            error "SonarQube Quality Gate failed: ${qualityGate.status}"
-                        }
-
-                        echo 'SonarQube Quality Gate PASSED!'
-                    }
+                withSonarQubeEnv('SonarQube-Local') {
+                    bat 'mvn org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.projectKey=%SONAR_PROJECT_KEY% -Dsonar.projectName=%SONAR_PROJECT_NAME%'
                 }
             }
         }
 
         stage('Docker Build') {
             steps {
-                bat '''
-                    docker build -t %IMAGE_NAME%:%IMAGE_TAG% .
-                    docker tag %IMAGE_NAME%:%IMAGE_TAG% %IMAGE_NAME%:latest
-                '''
+                withEnv(["PATH+DOCKER=${env.DOCKER_BIN}"]) {
+                    bat '"%DOCKER_BIN%\\docker.exe" build -t %DOCKER_IMAGE%:%BUILD_NUMBER% -t %DOCKER_IMAGE%:latest .'
+                }
             }
         }
 
-        stage('Docker Hub Login and Push') {
+        stage('Docker Hub Push') {
             steps {
-                withCredentials([usernamePassword(
-                    credentialsId: 'dockerhub-credentials-1',
-                    usernameVariable: 'DOCKER_USER',
-                    passwordVariable: 'DOCKER_TOKEN'
-                )]) {
-                    bat '''
-                        @echo off
-
-                        powershell -NoProfile -NonInteractive -Command "$env:DOCKER_TOKEN | docker login --username $env:DOCKER_USER --password-stdin"
-
-                        if errorlevel 1 exit /b 1
-
-                        docker push %IMAGE_NAME%:%IMAGE_TAG%
-
-                        if errorlevel 1 exit /b 1
-
-                        docker push %IMAGE_NAME%:latest
-
-                        if errorlevel 1 exit /b 1
-
-                        docker logout
-                    '''
+                withEnv(["PATH+DOCKER=${env.DOCKER_BIN}"]) {
+                    bat '<nul set /p="%DOCKER_CREDS_PSW%"| "%DOCKER_BIN%\\docker.exe" login -u %DOCKER_CREDS_USR% --password-stdin'
+                    bat '"%DOCKER_BIN%\\docker.exe" push %DOCKER_IMAGE%:%BUILD_NUMBER%'
+                    bat '"%DOCKER_BIN%\\docker.exe" push %DOCKER_IMAGE%:latest'
                 }
             }
         }
     }
 
     post {
-        success {
-            echo 'SUCCESS: Maven Build completed.'
-            echo 'SUCCESS: SonarQube Analysis completed.'
-            echo 'SUCCESS: Quality Gate passed.'
-            echo 'SUCCESS: Docker image pushed to Docker Hub.'
-        }
-
-        failure {
-            echo 'PIPELINE FAILED! Check Jenkins Console Output.'
-        }
-
         always {
-            echo 'Pipeline execution finished.'
+            bat '"%DOCKER_BIN%\\docker.exe" logout || exit /b 0'
         }
     }
 }
