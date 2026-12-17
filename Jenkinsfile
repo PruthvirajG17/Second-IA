@@ -1,3 +1,4 @@
+groovy
 pipeline {
     agent any
 
@@ -13,22 +14,19 @@ pipeline {
 
     stages {
 
-        // 1. Checkout from GitHub
         stage('Checkout') {
             steps {
-                echo 'Checking out source code from GitHub...'
+                echo 'Checking out source code...'
                 checkout scm
             }
         }
 
-        // 2. Build Java Application
         stage('Maven Build') {
             steps {
                 bat 'mvn -B clean verify'
             }
         }
 
-        // 3. SonarQube Code Analysis
         stage('SonarQube Analysis') {
             steps {
                 withSonarQubeEnv('SonarQube') {
@@ -41,30 +39,31 @@ pipeline {
             }
         }
 
-        // 4. SonarQube Quality Gate
         stage('Quality Gate') {
             steps {
                 timeout(time: 5, unit: 'MINUTES') {
                     script {
                         def qualityGate = waitForQualityGate()
+
                         if (qualityGate.status != 'OK') {
                             error "SonarQube Quality Gate failed: ${qualityGate.status}"
                         }
+
+                        echo 'SonarQube Quality Gate PASSED!'
                     }
                 }
             }
         }
 
-        // 5. Docker Image Build
         stage('Docker Build') {
             steps {
                 bat '''
                     docker build -t %IMAGE_NAME%:%IMAGE_TAG% .
+                    docker tag %IMAGE_NAME%:%IMAGE_TAG% %IMAGE_NAME%:latest
                 '''
             }
         }
 
-        // 6. Docker Hub Login and Push
         stage('Docker Hub Login and Push') {
             steps {
                 withCredentials([usernamePassword(
@@ -80,6 +79,10 @@ pipeline {
                         if errorlevel 1 exit /b 1
 
                         docker push %IMAGE_NAME%:%IMAGE_TAG%
+
+                        if errorlevel 1 exit /b 1
+
+                        docker push %IMAGE_NAME%:latest
 
                         if errorlevel 1 exit /b 1
 
