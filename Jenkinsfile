@@ -10,7 +10,7 @@ pipeline {
     environment {
         DOCKER_BIN = 'C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe'
 
-        DOCKER_IMAGE = 'pruthvirajg17/Second-ia'
+        DOCKER_IMAGE = 'pruthvirajg17/second-ia-1'
 
         SONAR_PROJECT_KEY = 'Second-IA'
         SONAR_PROJECT_NAME = 'Second-IA'
