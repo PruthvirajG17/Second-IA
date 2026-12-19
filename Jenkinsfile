@@ -75,7 +75,7 @@ pipeline {
         stage('Docker Hub Push') {
     steps {
         withCredentials([usernamePassword(
-            credentialsId: 'dockerhub-creds',
+            credentialsId: 'dockerhub-pat-new',
             usernameVariable: 'DOCKER_USER',
             passwordVariable: 'DOCKER_PASSWORD'
         )]) {
