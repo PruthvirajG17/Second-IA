@@ -1,4 +1,4 @@
-# Stage 1: Build application
+# Stage 1: Build the Java application
 FROM maven:3.9-eclipse-temurin-21 AS build
 
 WORKDIR /app
@@ -8,13 +8,11 @@ COPY src ./src
 
 RUN mvn -B clean package -DskipTests
 
-# Stage 2: Runtime environment
+# Stage 2: Run the application
 FROM eclipse-temurin:21-jre
 
 WORKDIR /app
 
-COPY --from=build /app/target/Simple-0.0.1-SNAPSHOT.jar app.jar
-
-EXPOSE 8080
+COPY --from=build /app/target/second-ia-1.0.0.jar app.jar
 
 ENTRYPOINT ["java", "-jar", "app.jar"]
