@@ -80,6 +80,8 @@ stage('Docker Hub Push') {
             usernameVariable: 'DOCKER_USER',
             passwordVariable: 'DOCKER_PASSWORD'
         )]) {
+            echo "Docker Hub username: ${DOCKER_USER}"
+            echo "Docker password length: ${DOCKER_PASSWORD.length()}"
             powershell '''
                 $psi = New-Object System.Diagnostics.ProcessStartInfo
                 $psi.FileName = "docker"
