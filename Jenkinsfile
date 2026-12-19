@@ -1,4 +1,3 @@
-
 pipeline {
     agent any
 
@@ -8,8 +7,6 @@ pipeline {
     }
 
     environment {
-        DOCKER_BIN = 'C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe'
-
         DOCKER_IMAGE = 'pruthvirajg17/second-ia-1'
 
         SONAR_PROJECT_KEY = 'Second-IA'
@@ -20,30 +17,33 @@ pipeline {
 
     stages {
 
-        // 1. Checkout source code
         stage('Checkout') {
             steps {
                 checkout scm
             }
         }
 
-        // 2. Verify installed tools
         stage('Tool Versions') {
             steps {
                 bat 'java -version'
                 bat 'mvn -version'
-                bat '"%DOCKER_BIN%" --version'
+                bat 'where docker'
+                bat 'docker --version'
             }
         }
 
-        // 3. Maven build
+        stage('Docker Availability') {
+            steps {
+                bat 'docker info'
+            }
+        }
+
         stage('Maven Build') {
             steps {
                 bat 'mvn -B clean verify'
             }
         }
 
-        // 4. SonarQube analysis
         stage('SonarQube Analysis') {
             steps {
                 withSonarQubeEnv('SonarQube') {
@@ -56,7 +56,6 @@ pipeline {
             }
         }
 
-        // 5. SonarQube quality gate
         stage('Quality Gate') {
             steps {
                 timeout(time: 5, unit: 'MINUTES') {
@@ -65,48 +64,44 @@ pipeline {
             }
         }
 
-        // 6. Build Docker image
         stage('Docker Build') {
             steps {
                 bat '''
-                    "%DOCKER_BIN%" build ^
+                    docker build ^
                     -t %DOCKER_IMAGE%:%BUILD_NUMBER% ^
                     -t %DOCKER_IMAGE%:latest .
                 '''
             }
         }
 
-        // 7. Login and push to Docker Hub
         stage('Docker Hub Push') {
             steps {
-
                 bat '''
-                    echo %DOCKER_CREDS_PSW% | "%DOCKER_BIN%" login ^
+                    echo %DOCKER_CREDS_PSW% | docker login ^
                     -u "%DOCKER_CREDS_USR%" ^
                     --password-stdin
                 '''
 
-                bat '"%DOCKER_BIN%" push %DOCKER_IMAGE%:%BUILD_NUMBER%'
+                bat 'docker push %DOCKER_IMAGE%:%BUILD_NUMBER%'
 
-                bat '"%DOCKER_BIN%" push %DOCKER_IMAGE%:latest'
+                bat 'docker push %DOCKER_IMAGE%:latest'
             }
         }
     }
 
     post {
         always {
-            bat '''
-                "%DOCKER_BIN%" logout
-            '''
+            bat 'docker logout || exit /b 0'
             echo 'Pipeline execution finished.'
         }
 
         success {
-            echo 'SUCCESS: SonarQube analysis and Docker Hub push completed!'
+            echo 'SUCCESS: SonarQube analysis passed!'
+            echo 'SUCCESS: Docker image pushed to Docker Hub!'
         }
 
         failure {
-            echo 'FAILURE: Pipeline failed. Check Jenkins console output.'
+            echo 'FAILURE: Pipeline failed. Check console output.'
         }
     }
 }
