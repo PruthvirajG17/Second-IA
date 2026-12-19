@@ -12,7 +12,6 @@ pipeline {
         SONAR_PROJECT_KEY = 'Second-IA'
         SONAR_PROJECT_NAME = 'Second-IA'
 
-        DOCKER_CREDS = credentials('dockerhub-creds')
     }
 
     stages {
@@ -73,21 +72,27 @@ pipeline {
                 '''
             }
         }
+     
+stage('Docker Hub Push') {
+    steps {
+        withCredentials([usernamePassword(
+            credentialsId: 'dockerhub-creds',
+            usernameVariable: 'DOCKER_USER',
+            passwordVariable: 'DOCKER_PASSWORD'
+        )]) {
+            bat '''
+                echo %DOCKER_PASSWORD% | docker login ^
+                -u "%DOCKER_USER%" ^
+                --password-stdin
 
-        stage('Docker Hub Push') {
-            steps {
-                bat '''
-                    echo %DOCKER_CREDS_PSW% | docker login ^
-                    -u "%DOCKER_CREDS_USR%" ^
-                    --password-stdin
-                '''
+                docker push %DOCKER_IMAGE%:%BUILD_NUMBER%
+                docker push %DOCKER_IMAGE%:latest
 
-                bat 'docker push %DOCKER_IMAGE%:%BUILD_NUMBER%'
-
-                bat 'docker push %DOCKER_IMAGE%:latest'
-            }
+                docker logout
+            '''
         }
     }
+}
 
     post {
         always {
