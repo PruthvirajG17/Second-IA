@@ -72,29 +72,42 @@ pipeline {
             }
         }
 
-        stage('Docker Hub Push') {
+        
+stage('Docker Hub Push') {
     steps {
         withCredentials([usernamePassword(
             credentialsId: 'dockerhub-pat-new',
             usernameVariable: 'DOCKER_USER',
             passwordVariable: 'DOCKER_PASSWORD'
         )]) {
-            bat '''
-                echo %DOCKER_PASSWORD% | docker login -u "%DOCKER_USER%" --password-stdin
+            powershell '''
+                $psi = New-Object System.Diagnostics.ProcessStartInfo
+                $psi.FileName = "docker"
+                $psi.Arguments = "login --username $env:DOCKER_USER --password-stdin"
+                $psi.RedirectStandardInput = $true
+                $psi.UseShellExecute = $false
 
-                if errorlevel 1 exit /b 1
+                $process = [System.Diagnostics.Process]::Start($psi)
+                $process.StandardInput.WriteLine($env:DOCKER_PASSWORD)
+                $process.StandardInput.Close()
+                $process.WaitForExit()
 
-                docker push %DOCKER_IMAGE%:%BUILD_NUMBER%
-                if errorlevel 1 exit /b 1
+                if ($process.ExitCode -ne 0) {
+                    exit $process.ExitCode
+                }
 
-                docker push %DOCKER_IMAGE%:latest
-                if errorlevel 1 exit /b 1
+                docker push "$env:DOCKER_IMAGE`:$env:BUILD_NUMBER"
+                if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+                docker push "$env:DOCKER_IMAGE`:latest"
+                if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
                 docker logout
             '''
         }
     }
 }
+
     }
 
     post {
