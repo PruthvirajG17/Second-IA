@@ -1,3 +1,4 @@
+
 pipeline {
     agent any
 
@@ -8,10 +9,8 @@ pipeline {
 
     environment {
         DOCKER_IMAGE = 'pruthvirajg17/second-ia-1'
-
         SONAR_PROJECT_KEY = 'Second-IA'
         SONAR_PROJECT_NAME = 'Second-IA'
-
     }
 
     stages {
@@ -72,27 +71,26 @@ pipeline {
                 '''
             }
         }
-     
-stage('Docker Hub Push') {
-    steps {
-        withCredentials([usernamePassword(
-            credentialsId: 'dockerhub-creds',
-            usernameVariable: 'DOCKER_USER',
-            passwordVariable: 'DOCKER_PASSWORD'
-        )]) {
-            bat '''
-                echo %DOCKER_PASSWORD% | docker login ^
-                -u "%DOCKER_USER%" ^
-                --password-stdin
 
-                docker push %DOCKER_IMAGE%:%BUILD_NUMBER%
-                docker push %DOCKER_IMAGE%:latest
+        stage('Docker Hub Push') {
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: 'dockerhub-creds',
+                    usernameVariable: 'DOCKER_USER',
+                    passwordVariable: 'DOCKER_PASSWORD'
+                )]) {
+                    bat '''
+                        echo %DOCKER_PASSWORD% | docker login ^
+                        -u "%DOCKER_USER%" ^
+                        --password-stdin
 
-                docker logout
-            '''
+                        docker push %DOCKER_IMAGE%:%BUILD_NUMBER%
+                        docker push %DOCKER_IMAGE%:latest
+                    '''
+                }
+            }
         }
     }
-}
 
     post {
         always {
